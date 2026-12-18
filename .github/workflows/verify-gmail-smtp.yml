@@ -1,0 +1,43 @@
+name: Verify Gmail SMTP credentials
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Send one verification message to the mailbox owner
+        env:
+          SMTP_PASSWORD: ${{ secrets.GMAIL_SMTP_PASSWORD }}
+          SMTP_ADDRESS: olek.figiel@gmail.com
+        run: |
+          node --input-type=module <<'JS'
+          import nodemailer from "nodemailer";
+          const user = process.env.SMTP_ADDRESS;
+          const password = process.env.SMTP_PASSWORD;
+          if (!password || password.length !== 16) throw new Error("Missing SMTP app password");
+          const transport = nodemailer.createTransport({
+            host: "smtp.gmail.com", port: 587, secure: false, requireTLS: true,
+            auth: { user, pass: password }, connectionTimeout: 15000, socketTimeout: 30000
+          });
+          try {
+            const result = await transport.sendMail({
+              from: user, to: user, replyTo: "jan.kowalski@gmail.com",
+              subject: "[AI Email Router] Gmail SMTP verification",
+              text: "SMTP configuration test only (not a real leave request).\nI need to take 3 days off starting tomorrow.\n"
+            });
+            if (!result.accepted?.length || result.rejected?.length) throw new Error("SMTP did not accept the owner recipient");
+            console.log("Gmail SMTP accepted the verification message for the mailbox owner.");
+          } catch (error) {
+            console.error("SMTP verification failed:", error?.code ?? "unknown", error?.responseCode ?? "");
+            process.exitCode = 1;
+          }
+          JS
