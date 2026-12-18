@@ -202,10 +202,10 @@ See [Cloud Run deployment](deploy/cloud-run/README.md) for a public, scale-to-ze
 ### Local capture and production delivery
 
 - **Local Docker Compose:** MailHog captures messages at http://localhost:8025. No email is delivered to external inboxes.
-- **Cloud Run:** MailHog is not deployed. Nodemailer uses authenticated external SMTP (currently Mailgun for the demo), with the password stored in Google Secret Manager.
-- **Recipients:** Any route address supplied with a message can be submitted to SMTP. The user's `Reply-To` address remains separate from the selected destination.
+- **Cloud Run:** MailHog is not deployed. Nodemailer uses authenticated external SMTP; Gmail SMTP is supported with dedicated app credentials stored in Google Secret Manager.
+- **Recipients:** Public demo routes are freely editable, but actual SMTP delivery is restricted to server-authorized recipients and a persistent daily quota. The user's `Reply-To` address remains separate from the selected destination.
 - **Mailgun sandbox:** Destinations must also be authorized in Mailgun. Replace a default `example.com` route with an authorized inbox to test real delivery.
-- **Delivery troubleshooting:** Check both spam and Mailgun logs. During testing, Gmail rejected some sandbox messages with `550 5.7.40` (DMARC alignment); a later test reached spam with an unauthenticated-sender warning. A green path confirms routing, not inbox placement.
+- **Delivery troubleshooting:** Check both spam and the configured SMTP provider's logs. During testing, Gmail rejected some sandbox messages with `550 5.7.40` (DMARC alignment); a later test reached spam with an unauthenticated-sender warning. A green path confirms routing, not inbox placement.
 
 For a custom sending domain, configure SPF, DKIM and DMARC with alignment to the `From` domain. Correct authentication helps delivery but does not guarantee avoiding spam. Mailgun sandbox still requires recipients to be authorized there.
 

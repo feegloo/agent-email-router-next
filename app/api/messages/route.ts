@@ -29,11 +29,15 @@ export async function POST(request: Request) {
         command: failure.command,
         response: failure.response?.slice(0, 500),
       });
-      const warning = failure.code === "EAUTH"
+      const warning = failure.code === "EDEMO_RECIPIENT"
+        ? "Routing successful. Real delivery is limited to authorized demo recipients."
+        : failure.code === "EDEMO_QUOTA"
+          ? "Routing successful. Daily demo email limit reached."
+          : failure.code === "EAUTH"
         ? "SMTP authentication failed. Email was not sent."
         : failure.command === "RCPT TO" && /\b5\.1\.1\b/.test(failure.response ?? "")
           ? "Email address not found"
-          : "Email could not be submitted to SMTP. Check the server configuration and Mailgun logs.";
+          : "Email could not be submitted to SMTP. Check the server configuration and SMTP provider logs.";
       return Response.json({ status: "routed", routeId: route.id, email: route.email, warning });
     }
 

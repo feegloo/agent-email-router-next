@@ -28,7 +28,7 @@ After both services deploy successfully, the script removes local images for thi
 
 After deploying, the script enables public access only for `email-router` using `--no-invoker-iam-check` and prints its URL. Open that URL directly in your browser; no local proxy is needed. This works on both initial deployment and redeployment. `email-router-gpu` remains protected by Cloud Run IAM.
 
-The public demo allows any visitor to send messages, change routes for their current page and view raw logs during routing. Route edits are not shared between visitors, but the raw log stream is shared. Visitor requests can incur GPU costs.
+The public demo allows any visitor to classify messages, change routes for their current page and view raw logs during routing. Real SMTP delivery is limited to a server-side allowlist and an atomic daily quota persisted in the private Cloud Storage bucket. Route edits are not shared between visitors, but the raw log stream is shared. Visitor requests can incur GPU costs.
 
 ## Access through an authenticated local proxy
 
@@ -68,7 +68,25 @@ Logs show actual Ollama stdout/stderr, not model answer tokens. The gateway expo
 
 Local Docker Compose uses MailHog and does not deliver mail externally. Cloud Run has no MailHog container and requires authenticated external SMTP with TLS. A successful response means the SMTP provider accepted the message, not confirmed inbox delivery.
 
-### Quick test with Mailgun sandbox
+### Gmail SMTP
+
+Create a dedicated Google app password (requires 2-Step Verification) or use another suitable authenticated SMTP provider. Keep the password only in Google Cloud Secret Manager. The Cloud Run deployment reads the secret version; never put the password into source control.
+
+```bash
+export SMTP_HOST=smtp.gmail.com
+export SMTP_PORT=587
+export SMTP_USER=your-address@gmail.com
+export EMAIL_FROM=your-address@gmail.com
+export SMTP_ALLOWED_RECIPIENTS=your-address@gmail.com
+export SMTP_DAILY_LIMIT=10
+export SMTP_PASSWORD_SECRET=email-router-smtp-password
+export SMTP_PASSWORD_VERSION=1
+bash deploy/cloud-run/deploy.sh
+```
+
+Set the secret version to the actual numeric version. The sender email submitted by the visitor is used as Reply-To, not From. Because this service is public, only destinations specifically authorized by the operator receive real mail; other routes are still classified and highlighted. The daily quota counts attempted allowed deliveries across instances and restarts.
+
+### Alternative: Mailgun sandbox
 
 1. Create a Mailgun account at https://signup.mailgun.com/.
 2. Open **Send > Domains**, select your sandbox domain, and add your own inbox as an authorized recipient. Confirm the verification email.
@@ -90,7 +108,7 @@ The script grants the runtime service account access to this secret and pins its
 
 Change one route's email address in the UI to your authorized inbox, leaving its routing rule intact, then send a matching message. Check your inbox, spam folder and Mailgun sending logs. The edit disappears after reloading the page. The default `example.com` destinations will not deliver real email.
 
-The app sends to any address selected from the routes included with the message and reports an SMTP rejection as a delivery warning while keeping the selected route highlighted. Mailgun sandbox still restricts delivery to its verified recipients. Use a verified custom sending domain for delivery beyond sandbox recipients.
+The app attempts delivery only to server-authorized addresses (defaulting to the SMTP account) and reports delivery restrictions or SMTP rejection while keeping the selected route highlighted. Mailgun sandbox still restricts delivery to its verified recipients. Use a verified custom sending domain for delivery beyond sandbox recipients.
 
 References: [Mailgun sandbox](https://documentation.mailgun.com/docs/mailgun/user-manual/domains/domains-sandbox), [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets).
 
