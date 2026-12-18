@@ -1,0 +1,63 @@
+name: Deploy Gmail demo (Cloud Run)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: email-router-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: agent-email-router
+      REGION: europe-west1
+      SMTP_SECRET: email-router-gmail-smtp-password
+      SMTP_ADDRESS: olek.figiel@gmail.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Require deployment authentication configuration
+        env:
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$PROVIDER" && test -n "$SERVICE_ACCOUNT"
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and push CPU app only
+        run: |
+          set -euo pipefail
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/email-router/app:${GITHUB_SHA}"
+          docker build --platform linux/amd64 --tag "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Import Gmail password to Secret Manager
+        env:
+          SMTP_PASSWORD: ${{ secrets.GMAIL_SMTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "${#SMTP_PASSWORD}" -eq 16
+          version="$(printf '%s' "$SMTP_PASSWORD" | gcloud secrets versions add "$SMTP_SECRET" --project "$PROJECT_ID" --data-file=- --format='value(name)')"
+          version="${version##*/}"
+          [[ "$version" =~ ^[1-9][0-9]*$ ]]
+          echo "SMTP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Deploy CPU service with Gmail
+        run: |
+          gcloud run services update email-router --project "$PROJECT_ID" --region "$REGION" \
+            --image "$IMAGE" \
+            --update-env-vars "SMTP_HOST=smtp.gmail.com,SMTP_PORT=587,SMTP_USER=$SMTP_ADDRESS,EMAIL_FROM=$SMTP_ADDRESS,SMTP_SECURE=false,SMTP_REQUIRE_TLS=true,SMTP_ALLOWED_RECIPIENTS=$SMTP_ADDRESS,SMTP_DAILY_LIMIT=10" \
+            --update-secrets "SMTP_PASSWORD=$SMTP_SECRET:$SMTP_VERSION"

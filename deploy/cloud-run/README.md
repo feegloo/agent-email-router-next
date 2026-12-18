@@ -86,6 +86,10 @@ bash deploy/cloud-run/deploy.sh
 
 Set the secret version to the actual numeric version. The sender email submitted by the visitor is used as Reply-To, not From. Because this service is public, only destinations specifically authorized by the operator receive real mail; other routes are still classified and highlighted. The daily quota counts attempted allowed deliveries across instances and restarts.
 
+### Deploy Gmail using GitHub Actions
+
+The manual `Deploy Gmail demo (Cloud Run)` workflow builds/tests the CPU service only and reads the encrypted `GMAIL_SMTP_PASSWORD` repository secret. It does not rebuild or modify the GPU service. An authorized GCP administrator must first run `bash deploy/cloud-run/configure-github-deploy.sh` to configure the restricted GitHub main-branch workload identity, dedicated service account, and a separate Gmail Secret Manager secret. No long-lived Google Cloud service account key is needed. After setting the printed repository variables (automatically set if the GitHub CLI is authenticated), manually dispatch the workflow from main. Each deployment pins a numeric Gmail secret version. The original SMTP secret is left untouched for rollback.
+
 ### Alternative: Mailgun sandbox
 
 1. Create a Mailgun account at https://signup.mailgun.com/.
