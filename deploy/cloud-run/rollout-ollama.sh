@@ -15,15 +15,20 @@ digest() { gcloud artifacts docker images describe "$1" --project="$project" --f
 before=$(describe)
 old=$(image <<<"$before")
 oldrev=$(jq -er '.status.traffic | map(select(.percent==100)) | select(length==1) | .[0].revisionName' <<<"$before")
-jq -e --arg rev "$oldrev" '.status.latestReadyRevisionName==$rev and .status.latestCreatedRevisionName==$rev and (.status.traffic|length)==1' <<<"$before" >/dev/null
-[[ "$old" == "$repo:"* || "$old" == "$repo@"* ]]
 new="$repo:l4-$sha"
 newdigest=$(digest "$new")
 [[ "$newdigest" =~ ^sha256:[0-9a-f]{64}$ ]]
 olddigest=""
-if [[ "$old" == "$repo:292fd63" ]]; then olddigest=$(digest "$old"); fi
+if jq -e --arg t "$tag" '.status.traffic[] | select(.tag==$t)' <<<"$before" >/dev/null; then
+  [[ "$old" == "$repo@$newdigest" ]]
+  old=$(gcloud run revisions describe "$oldrev" --project="$project" --region="$region" --format=json | jq -er '.spec.containers[]|select(.name=="ollama").image')
+else
+  jq -e --arg rev "$oldrev" '.status.latestReadyRevisionName==$rev and .status.latestCreatedRevisionName==$rev and (.status.traffic|length)==1' <<<"$before" >/dev/null
+  [[ "$old" == "$repo:"* || "$old" == "$repo@"* ]]
+  run update --quiet --no-traffic --tag="$tag" --container=ollama --image="$repo@$newdigest"
+fi
+if [[ "$old" == "$repo:292fd63" || "$old" == "$repo@sha256:7c1c8b12778bc1d349ef3d7f3623ec7b5b5f6ece7ea56b1f91bef8b82d6f92fd" ]]; then olddigest=$(digest "$old"); fi
 echo "Previous revision $oldrev. Candidate $newdigest"
-run update --quiet --no-traffic --tag="$tag" --container=ollama --image="$repo@$newdigest"
 state=$(describe)
 rev=$(jq -er --arg t "$tag" '.status.traffic[]|select(.tag==$t)|.revisionName' <<<"$state")
 url=$(jq -er --arg t "$tag" '.status.traffic[]|select(.tag==$t)|.url' <<<"$state")
@@ -34,7 +39,6 @@ request() {
 test_gpu() {
   local base=$1
   request -d '{}' "$base/warmup" | jq -e '.status=="ready"'
-  request "$base/api/ps" | jq -e '.models[]|select(.name=="qwen3.5:0.8b" and .size_vram>0)|{name,size_vram}'
   python3 - "$base" <<'PY'
 import json, subprocess, sys
 token = subprocess.check_output(['gcloud','auth','print-identity-token'], text=True).strip()
@@ -63,13 +67,16 @@ for message, expected in [('Please send my invoice.', 'billing'), ('I cannot log
         raise SystemExit('Routing failed: '+expected)
     print('PASS forward_email',expected)
 PY
+  request "$base/api/ps" | jq -e '.models[]|select(.name=="qwen3.5:0.8b" and .size_vram>0)|{name,size_vram}'
 }
+jq -e --arg rev "$rev" '.status.latestReadyRevisionName==$rev' <<<"$state" >/dev/null
 test_gpu "$url"
 is_live() { describe | jq -e --arg rev "$1" '.status.traffic[]|select(.percent==100 and .revisionName==$rev)' >/dev/null; }
 is_live "$oldrev"
 run update-traffic --to-revisions="$rev=100" --quiet
 is_live "$rev"
-if ! request "$(describe | jq -er .status.url)/api/ps" | jq -e '.models[]|select(.name=="qwen3.5:0.8b" and .size_vram>0)' >/dev/null; then
+live_url=$(describe | jq -er .status.url)
+if ! request -d '{}' "$live_url/warmup" >/dev/null || ! request "$live_url/api/ps" | jq -e '.models[]|select(.name=="qwen3.5:0.8b" and .size_vram>0)' >/dev/null; then
   run update-traffic --to-revisions="$oldrev=100" --quiet
   exit 1
 fi
