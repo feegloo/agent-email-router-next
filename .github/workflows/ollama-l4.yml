@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      STAGE_IMAGE: ${{ github.ref == 'refs/heads/main' && (inputs.publish || github.event.head_commit.message == 'Stage verified L4 image for Email Router rollout') }}
+      STAGE_IMAGE: ${{ github.ref == 'refs/heads/main' && inputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:

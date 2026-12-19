@@ -9,6 +9,16 @@ Qwen 3.5 0.8B is downloaded into the Ollama image during build. Opening the UI s
 
 Initial routes come from the existing private Cloud Storage bucket. Edits to emails and rules stay in the current page and travel with each message request; they are not written back to the bucket. Reloading restores the stored initial routes. Local Docker Compose still reads its existing JSON volume for the initial routes.
 
+## Update only the production L4 model
+
+Run **Verify L4 Ollama image** on main with **publish** checked. This stages a CUDA 12 image with text-only Qwen after two local routing checks. The workflow never receives SMTP credentials. In Cloud Shell, from this checkout, supply the workflow commit SHA.
+
+```bash
+bash deploy/cloud-run/rollout-ollama.sh "$SHA" --cleanup
+```
+
+The operator needs deployment, invocation and image deletion permissions. The script tests a tagged revision with zero production traffic, checks GPU memory and both synthetic tool calls, then moves traffic and checks the live endpoint. Cleanup deletes only the staged Ollama digest and, on the initial migration, the replaced 292fd63 digest. Cloud Run retains the imported revision. Rebuild before deploying the deleted image again. Omit `--cleanup` to retain the staged image. The full bootstrap script below is separate.
+
 ## Deploy from your computer
 
 Requirements: Node.js, Docker with buildx, gcloud CLI, a GCP project with billing enabled, permission to enable APIs/create service accounts/grant IAM roles, and Cloud Run L4 quota in the selected region. The script builds and pushes Linux AMD64 images from your checkout.
