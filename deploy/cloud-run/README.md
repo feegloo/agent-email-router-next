@@ -17,7 +17,7 @@ Run **Verify L4 Ollama image** on main with **publish** checked. This stages a C
 bash deploy/cloud-run/rollout-ollama.sh "$SHA" --cleanup
 ```
 
-The operator needs deployment, invocation and image deletion permissions. The script tests a tagged revision with zero production traffic, checks GPU memory and both synthetic tool calls, then moves traffic and checks the live endpoint. Cleanup deletes only the staged Ollama digest and, on the initial migration, the replaced 292fd63 digest. Cloud Run retains the imported revision. Rebuild before deploying the deleted image again. Omit `--cleanup` to retain the staged image. The full bootstrap script below is separate.
+The operator needs deployment, invocation and image deletion permissions. The script tests a tagged revision with zero production traffic, checks GPU memory and both synthetic tool calls, then moves traffic and checks the live endpoint. Cleanup deletes only the staged linux/amd64 Ollama digest. The workflow pushes a single platform manifest so deletion does not leave image layers referenced by child manifests. Cloud Run retains the imported revision. Rebuild before deploying the deleted image again. Omit `--cleanup` to retain the staged image. The full bootstrap script below is separate.
 
 ## Deploy from your computer
 

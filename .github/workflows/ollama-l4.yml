@@ -49,4 +49,6 @@ jobs:
           gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
           image="europe-west1-docker.pkg.dev/agent-email-router/email-router/ollama:l4-$GITHUB_SHA"
           docker tag router-l4 "$image"
-          docker push "$image"
+          # Push just the tested platform manifest. A multi-platform index
+          # leaves child manifests in the registry after the index is deleted.
+          docker push --platform linux/amd64 "$image"

@@ -18,16 +18,13 @@ oldrev=$(jq -er '.status.traffic | map(select(.percent==100)) | select(length==1
 new="$repo:l4-$sha"
 newdigest=$(digest "$new")
 [[ "$newdigest" =~ ^sha256:[0-9a-f]{64}$ ]]
-olddigest=""
 if jq -e --arg t "$tag" '.status.traffic[] | select(.tag==$t)' <<<"$before" >/dev/null; then
   [[ "$old" == "$repo@$newdigest" ]]
-  old=$(gcloud run revisions describe "$oldrev" --project="$project" --region="$region" --format=json | jq -er '.spec.containers[]|select(.name=="ollama").image')
 else
   jq -e --arg rev "$oldrev" '.status.latestReadyRevisionName==$rev and .status.latestCreatedRevisionName==$rev and (.status.traffic|length)==1' <<<"$before" >/dev/null
   [[ "$old" == "$repo:"* || "$old" == "$repo@"* ]]
   run update --quiet --no-traffic --tag="$tag" --container=ollama --image="$repo@$newdigest"
 fi
-if [[ "$old" == "$repo:292fd63" || "$old" == "$repo@sha256:7c1c8b12778bc1d349ef3d7f3623ec7b5b5f6ece7ea56b1f91bef8b82d6f92fd" ]]; then olddigest=$(digest "$old"); fi
 echo "Previous revision $oldrev. Candidate $newdigest"
 state=$(describe)
 rev=$(jq -er --arg t "$tag" '.status.traffic[]|select(.tag==$t)|.revisionName' <<<"$state")
@@ -84,10 +81,12 @@ run update-traffic --remove-tags="$tag" --quiet
 is_live "$rev"
 echo "Verified $rev at 100%"
 if [[ "${2:-}" == --cleanup ]]; then
-  for d in "$olddigest" "$newdigest"; do
-    [[ -n "$d" ]] || continue
-    is_live "$rev"
-    gcloud artifacts docker images delete "$repo@$d" --project="$project" --delete-tags --quiet
-  done
+  # Fail closed if a different publishing path pushed an index.
+  size=$(gcloud artifacts docker images list "$repo" --project="$project" \
+    --format=json | jq -er --arg d "$newdigest" '.[] | select(.version==$d) | .metadata.imageSizeBytes | tonumber | select(.>0)')
+  echo "Removing verified platform image ($size bytes)"
+  is_live "$rev"
+  gcloud artifacts docker images delete "$repo@$newdigest" --project="$project" --delete-tags --quiet
+  gcloud artifacts docker images list "$repo" --project="$project" --format=json | jq -e --arg d "$newdigest" 'all(.[]; .version != $d)'
   echo "Registry cleanup complete"
 fi
