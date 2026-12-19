@@ -22,5 +22,5 @@ jobs:
         run: |
           docker run -d --name test-ollama -p 127.0.0.1:11434:11434 router-l4
           trap 'docker logs test-ollama; docker rm -f test-ollama' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://localhost:11434/api/tags
+          curl --retry 15 --retry-all-errors --max-time 3 --retry-delay 1 -fsS http://localhost:11434/api/tags
           python3 deploy/cloud-run/check-routing.py
