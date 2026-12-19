@@ -2,37 +2,21 @@ name: Verify L4 Ollama image
 on:
   push:
     branches: [main]
-    paths: ['deploy/cloud-run/ollama.Dockerfile', '.github/workflows/ollama-l4.yml']
+    paths: ['deploy/cloud-run/ollama.Dockerfile', 'deploy/cloud-run/check-routing.py', '.github/workflows/ollama-l4.yml']
   workflow_dispatch:
 permissions:
   contents: read
-  id-token: write
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      IMAGE: europe-west1-docker.pkg.dev/agent-email-router/email-router/ollama
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v3
-      - name: Build from deployed weights
+      - name: Build from official Ollama and Qwen
         run: |
-          gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
-          SOURCE=$(gcloud run services describe email-router-gpu --project agent-email-router --region europe-west1 --format=json | jq -r '.spec.template.spec.containers[] | select(.name=="ollama").image') || SOURCE=""
-          args=()
-          if [[ "$SOURCE" == "$IMAGE:"* || "$SOURCE" == "$IMAGE@"* ]]; then
-            args+=(--build-arg "SOURCE=$SOURCE")
-          elif docker pull "$IMAGE:292fd63"; then
-            args+=(--build-arg "SOURCE=$IMAGE:292fd63")
-          fi
-          docker build --progress=plain "${args[@]}" -f deploy/cloud-run/ollama.Dockerfile -t router-l4 .
+          docker build --progress=plain -f deploy/cloud-run/ollama.Dockerfile -t router-l4 .
           docker images
       - name: Exercise Qwen tool calling without SMTP
         run: |
@@ -40,7 +24,3 @@ jobs:
           trap 'docker logs test-ollama; docker rm -f test-ollama' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://localhost:11434/api/tags
           python3 deploy/cloud-run/check-routing.py
-      - name: Publish verified image
-        run: |
-          docker tag router-l4 "$IMAGE:l4-$GITHUB_SHA"
-          docker push "$IMAGE:l4-$GITHUB_SHA"
