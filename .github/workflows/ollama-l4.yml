@@ -2,7 +2,7 @@ name: Verify L4 Ollama image
 on:
   push:
     branches: [main]
-    paths: ['deploy/cloud-run/ollama.Dockerfile', 'deploy/cloud-run/check-routing.py', '.github/workflows/ollama-l4.yml']
+    paths: ['deploy/cloud-run/ollama.Dockerfile', 'lib/ollama-integration.test.ts', '.github/workflows/ollama-l4.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
       - name: Build from official Ollama and Qwen
         run: |
           docker build --progress=plain -f deploy/cloud-run/ollama.Dockerfile -t router-l4 .
@@ -23,4 +27,4 @@ jobs:
           docker run -d --name test-ollama -p 127.0.0.1:11434:11434 router-l4
           trap 'docker logs test-ollama; docker rm -f test-ollama' EXIT
           curl --retry 15 --retry-all-errors --max-time 3 --retry-delay 1 -fsS http://localhost:11434/api/tags
-          python3 deploy/cloud-run/check-routing.py
+          OLLAMA_INTEGRATION=1 OLLAMA_BASE_URL=http://127.0.0.1:11434 npm test -- lib/ollama-integration.test.ts
