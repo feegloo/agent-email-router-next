@@ -4,12 +4,20 @@ on:
     branches: [main]
     paths: ['deploy/cloud-run/ollama.Dockerfile', 'lib/ollama-integration.test.ts', '.github/workflows/ollama-l4.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        description: Stage a tested image for the Cloud Run GPU rollout
+        default: false
 permissions:
   contents: read
+  id-token: write
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      STAGE_IMAGE: ${{ github.ref == 'refs/heads/main' && (inputs.publish || github.event.head_commit.message == 'Stage verified L4 image for Email Router rollout') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,3 +36,17 @@ jobs:
           trap 'docker logs test-ollama; docker rm -f test-ollama' EXIT
           curl --retry 15 --retry-all-errors --max-time 3 --retry-delay 1 -fsS http://localhost:11434/api/tags
           OLLAMA_INTEGRATION=1 OLLAMA_BASE_URL=http://127.0.0.1:11434 npm test -- lib/ollama-integration.test.ts
+      - uses: google-github-actions/auth@v3
+        if: env.STAGE_IMAGE == 'true'
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+        if: env.STAGE_IMAGE == 'true'
+      - name: Stage tested image
+        if: env.STAGE_IMAGE == 'true'
+        run: |
+          gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+          image="europe-west1-docker.pkg.dev/agent-email-router/email-router/ollama:l4-$GITHUB_SHA"
+          docker tag router-l4 "$image"
+          docker push "$image"
