@@ -23,7 +23,7 @@ newdigest=$(digest "$new")
 olddigest=""
 if [[ "$old" == "$repo:292fd63" ]]; then olddigest=$(digest "$old"); fi
 echo "Previous revision $oldrev. Candidate $newdigest"
-run update --no-traffic --tag="$tag" --container=ollama --image="$repo@$newdigest" --quiet
+run update --quiet --no-traffic --tag="$tag" --container=ollama --image="$repo@$newdigest"
 state=$(describe)
 rev=$(jq -er --arg t "$tag" '.status.traffic[]|select(.tag==$t)|.revisionName' <<<"$state")
 url=$(jq -er --arg t "$tag" '.status.traffic[]|select(.tag==$t)|.url' <<<"$state")
